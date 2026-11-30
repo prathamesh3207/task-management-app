@@ -10,10 +10,12 @@ namespace Task_API.Services
     public class AuthService : IAuth
     {
         private readonly TaskDbContext context;
+        private readonly JwtService jwtService;
 
-        public AuthService(TaskDbContext context)
+        public AuthService(TaskDbContext context, JwtService jwtService)
         {
             this.context = context;
+            this.jwtService = jwtService;
         }
 
         public async Task<(bool IsSuccess, string Message)> AddUsers(RegisterDTO registerDTO)
@@ -84,13 +86,14 @@ namespace Task_API.Services
                     user.PasswordHash = passwordHasher.HashPassword(user, loginDTO.Password);
                     await context.SaveChangesAsync();
                 }
-
+                var token = await jwtService.CreateToken(user);
                 return new LoginResponseDTO
                 {
                     IsSuccess = true,
                     Message = "Login Successful",
                     Username = user.Username,
-                    Roles = user.Roles
+                    Roles = user.Roles,
+                    token = token
                 };
             }
             catch (Exception ex)
