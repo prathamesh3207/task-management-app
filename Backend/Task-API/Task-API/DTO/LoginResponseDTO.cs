@@ -7,6 +7,7 @@
 
         public string Message { get; set; }
         public bool IsSuccess { get; set; }
+        public string? token { get; set; }
 
     }
 }
