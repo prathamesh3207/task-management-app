@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Serilog;
@@ -21,6 +22,22 @@ builder.Services.AddDbContext<TaskDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddScoped<IAuth, AuthService>();
 builder.Services.AddScoped<ITaskService_cs, TaskService>();
+builder.Services.AddScoped<JwtService>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
+        };
+    });
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -31,26 +48,36 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddAuthorization(options =>
-{
-    // Create a dynamic policy named "OwnerOrAdmin"
-    options.AddPolicy("OwnerOrAdmin", policy =>
-        policy.RequireAssertion(context =>
-        {
-            // 1. Extract the HttpContext to look at the incoming URL parameters
-            var httpContext = context.Resource as HttpContext;
-            var targetUserId = httpContext?.Request.RouteValues["userId"]?.ToString();
+//builder.Services.AddAuthorization(options =>
+//{
+//    // Create a dynamic policy named "OwnerOrAdmin"
+//    options.AddPolicy("OwnerOrAdmin", policy =>
+//        policy.RequireAssertion(context =>
+//        {
+//            // 1. Extract the HttpContext to look at the incoming URL parameters
+//            var httpContext = context.Resource as HttpContext;
+//            var targetUserId = httpContext?.Request.RouteValues["userId"]?.ToString();
 
-            // 2. Extract identity values out of the caller's JWT token
-            var currentUserId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            var isAdmin = context.User.IsInRole("Admin");
+//            // 2. Extract identity values out of the caller's JWT token
+//            var currentUserId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+//            var isAdmin = context.User.IsInRole("Admin");
 
-            // 3. THE LOGIC RULE: Grant access if they are an admin OR if their ID matches the target URL
-            return isAdmin || currentUserId == targetUserId;
-        }));
-});
+//            // 3. THE LOGIC RULE: Grant access if they are an admin OR if their ID matches the target URL
+//            return isAdmin || currentUserId == targetUserId;
+//        }));
+//});
 
 var app = builder.Build();
+
+
+// Automatically apply pending EF Core migrations on startup
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<TaskDbContext>(); // Replace with your DbContext class name
+    db.Database.EnsureCreated();
+}
+
+
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -63,7 +90,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCors("AllowAll");
-
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
@@ -75,7 +102,7 @@ try
 }
 catch (Exception ex)
 {
-    Log.Fatal(ex.Message, "An error occurred while starting the web host");
+    Log.Error(ex.Message, "An error occurred while starting the web host");
 
 }
 finally
